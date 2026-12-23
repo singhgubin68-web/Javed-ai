@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Javed AI</title>
+<style>
+:root{color-scheme:light;--bg:#eef5f2;--fg:#10312b;--card:#fff;--a:#0b6e5f}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f211e;--fg:#e4f3ee;--card:#19332e;--a:#3ccbae}}
+body{margin:0 auto;max-width:480px;padding:16px;background:var(--bg);color:var(--fg);font:18px system-ui,sans-serif}
+h1{text-align:center;margin:8px}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-radius:10px;border:1px solid var(--a);background:var(--card);color:var(--fg)}
+#mic{width:150px;height:150px;border-radius:50%;display:block;margin:12px auto;background:var(--a);color:var(--bg);border:0;font-weight:700}
+#out{background:var(--card);border-radius:10px;padding:14px;min-height:60px;white-space:pre-wrap}
+a{display:block;padding:14px;margin:8px 0;text-align:center;border:2px solid var(--a);border-radius:10px;color:var(--a)}
+</style></head><body>
+<h1>Javed AI</h1>
+<select id="lang" aria-label="Language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="as-IN">অসমীয়া</option></select>
+<button id="mic">Tap and speak</button>
+<input id="cmd" placeholder="Or type here (keyboard mic works too)">
+<button id="send">Send</button>
+<div id="out" aria-live="polite">Yes, I’m here. How can I help you?</div>
+<div id="act"></div>
+<details><summary>AI key (for questions)</summary><input id="key" type="password" placeholder="Paste Gemini API key"></details>
+<p><small>Try: open YouTube, open WhatsApp, search cricket news, call 9876543210, time, battery.</small></p>
+<script>
+const $=id=>document.getElementById(id);
+try{$('key').value=localStorage.getItem('k')||''}catch(e){}
+$('key').onchange=()=>{try{localStorage.setItem('k',$('key').value)}catch(e){}};
+function say(t){$('out').textContent=t;if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=$('lang').value;speechSynthesis.speak(u)}}
+function link(label,url){const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';$('act').replaceChildren(a)}
+async function run(text){
+  const t=text.toLowerCase().replace(/^(hey )?javed[, ]*/,'').trim();
+  $('act').replaceChildren();
+  if(!t)return say('Yes, I’m here. How can I help you?');
+  const num=(t.match(/[\d+][\d ]{2,}/)||[''])[0].replace(/ /g,'');
+  if(t.startsWith('call')&&num){link('Call '+num,'tel:'+num);return say('Tap to call.')}
+  if(t.startsWith('message')&&num){link('Write message to '+num,'sms:'+num);return say('Tap to write. You press send.')}
+  const sites={youtube:'https://youtube.com',whatsapp:'https://wa.me/',google:'https://google.com',map:'https://maps.google.com'};
+  if(t.includes('open'))for(const k in sites)if(t.includes(k)){link('Open '+k,sites[k]);return say('Tap to open.')}
+  if(t.startsWith('search ')){link('See results','https://google.com/search?q='+encodeURIComponent(t.slice(7)));return say('Tap to see results.')}
+  if(t==='time'||t.includes('the time'))return say(new Date().toLocaleTimeString($('lang').value,{hour:'numeric',minute:'2-digit'}));
+  if(t.includes('battery')){if(!navigator.getBattery)return say('I cannot read the battery in this browser.');const b=await navigator.getBattery();return say('Battery is '+Math.round(b.level*100)+' percent.')}
+  if(!$('key').value)return say('I cannot do this yet. Add an AI key to ask questions.');
+  say('Thinking...');
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':$('key').value.trim()},body:JSON.stringify({system_instruction:{parts:[{text:'You are Javed, a friendly assistant. Answer briefly in the user\'s language. You cannot control the phone, so never say you did an action.'}]},contents:[{parts:[{text}]}]})});
+    const d=await r.json();
+    if(!r.ok)return say('AI error: '+(d.error?.message||r.status));
+    say(d.candidates[0].content.parts.map(p=>p.text||'').join(''));
+  }catch(e){say('No answer. Check your internet and try again.')}
+}
+$('send').onclick=()=>run($('cmd').value);
+$('mic').onclick=()=>{
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const no=()=>say('Mic not working here. Tap the box and use the keyboard mic.');
+  if(!R)return no();
+  const r=new R();r.lang=$('lang').value;
+  r.onresult=e=>{$('cmd').value=e.results[0][0].transcript;run($('cmd').value)};
+  r.onerror=no;$('out').textContent='Listening...';r.start();
+};
+</script></body></html>
